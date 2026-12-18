@@ -1,10 +1,12 @@
 service: ticker-info-api
+configValidationMode: warn # Keeps Serverless 3.39 from failing on python3.12 runtime
 
 provider:
   name: aws
   runtime: python3.12
   region: eu-west-2
   versionFunctions: false
+  memorySize: 512 # Recommended: pandas + yfinance cold starts & thread pools struggle on default 128/256 MB
   iam:
     role:
       name: "ticker-info-api-role"
@@ -22,16 +24,50 @@ plugins:
   - serverless-python-requirements
 
 custom:
-  pythonRequirements:
-    dockerizePip: true
-    layer: true
   accountId:
     Fn::Sub: "${AWS::AccountId}"
+  pythonRequirements:
+    dockerizePip: true
+    dockerImage: public.ecr.aws/sam/build-python3.12:latest # Explicit AL2023 Python 3.12 build image for v3.39
+    layer: true
+    slim: true
+    strip: false # Must stay false so numpy, curl_cffi, and pydantic_core .so binaries don't break
+    noDeploy:
+      - pytest
+      - mypy
+      - ruff
+      - black
+      - flake8
+      - boto3
+      - botocore
+    slimPatternsAppendDefaults: false # Keep *.dist-info so importlib.metadata doesn't fail at runtime
+    slimPatterns:
+      - "**/*.py[c|o]"
+      - "**/__pycache__*"
+      - "**/tests/**"
+      - "**/test/**"
+      - "**/*.a"
+      - "**/*.h"
+      - "**/*.c"
+      - "**/*.pxd"
+      - "**/*.pyx"
+      - "pandas/tests/**"
+      - "numpy/**/tests/**"
+      - "numpy/doc/**"
+      - "scipy/**/tests/**"
+      # Uncomment the two lines below ONLY if utils.cache_to_file uses boto3 (NOT s3fs/aiobotocore):
+      # - "boto3/**"
+      # - "botocore/**"
 
 package:
   patterns:
-    - ../../ticker_info/**
-    - "!node_modules"
+    - "!**/__pycache__/**"
+    - "!**/*.pyc"
+    - "!node_modules/**"
+    - "!package.json"
+    - "!package-lock.json"
+    - "!requirements.txt"
+    - "../../ticker_info/**"
 
 functions:
   tickerInfo:
@@ -57,4 +93,3 @@ resources:
             - Id: RemoveAllObjects
               Status: Enabled
               ExpirationInDays: 30
-        AccessControl: Private
