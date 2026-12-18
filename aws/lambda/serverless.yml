@@ -93,3 +93,4 @@ resources:
             - Id: RemoveAllObjects
               Status: Enabled
               ExpirationInDays: 30
+        AccessControl: Private
